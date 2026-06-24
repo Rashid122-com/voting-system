@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+@import "@fontsource/source-serif-4/latin-400.css";
+@import "@fontsource/source-serif-4/latin-600.css";
+@import "@fontsource/source-serif-4/latin-700.css";
+@import "@fontsource/source-serif-4/latin-ext-400.css";
+@import "@fontsource/source-serif-4/latin-ext-600.css";
+@import "@fontsource/source-serif-4/latin-ext-700.css";
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-400.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-500.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-600.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+@import "@fontsource/ibm-plex-mono/latin-ext-400.css";
+@import "@fontsource/ibm-plex-mono/latin-ext-500.css";
+
+/*
+  Design tokens — "official ballot" identity.
+
+  Color: a letterhead navy + warm paper background, with a single brick-red
+  "seal" reserved for the one or two actions per screen that actually
+  matter (cast vote, publish results, confirm a destructive action).
+  Verified/approved states use a muted forest green, never the seal red,
+  so red keeps its meaning as "this is the irreversible action."
+
+  Type: Source Serif 4 for headings (institutional, like a charter or
+  letterhead), IBM Plex Sans for UI/body (clean, slightly technical civic
+  character), IBM Plex Mono for anything that's actually data — vote
+  tokens, tally hashes, audit log IDs and timestamps. The mono face is
+  deliberate: it signals "this is a real cryptographic record," not just
+  decoration.
+*/
+@theme {
+  --color-ink: #1b2a4a;
+  --color-ink-soft: #5b6b85;
+  --color-paper: #faf8f3;
+  --color-paper-dim: #f1ede3;
+  --color-seal: #a8311f;
+  --color-seal-dark: #832416;
+  --color-verified: #2f6e51;
+  --color-verified-soft: #e6efe9;
+  --color-warn: #92611a;
+  --color-warn-soft: #f3e9d8;
+  --color-line: #d8d2c4;
+
+  --font-display: "Source Serif 4", Georgia, serif;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "SF Mono", monospace;
+}
+
+html {
+  font-family: var(--font-body);
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+/* Visible keyboard focus everywhere, never silently removed */
+:focus-visible {
+  outline: 2px solid var(--color-seal);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@keyframes stampIn {
+  0% {
+    transform: scale(2.4) rotate(-10deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(0.9) rotate(2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-4deg);
+    opacity: 1;
+  }
+}
+
+/* The signature device: a torn-stub edge along the top of ballot-style
+   cards, evoking a physical ballot/receipt stub. Used sparingly — only on
+   the ballot and the vote-confirmation card, nowhere else. */
+.stub-edge {
+  position: relative;
+}
+.stub-edge::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  right: 0;
+  height: 10px;
+  background-image: radial-gradient(circle at 10px 0, transparent 6px, var(--color-paper) 6px);
+  background-size: 20px 10px;
+  background-repeat: repeat-x;
+}

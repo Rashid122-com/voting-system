@@ -1,0 +1,269 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  VOTER
+  CANDIDATE
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum ElectionStatus {
+  DRAFT
+  NOMINATION
+  VOTING
+  CLOSED
+  PUBLISHED
+}
+
+enum NominationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum VerificationPurpose {
+  REGISTRATION
+  PASSWORD_RESET
+}
+
+enum NotificationType {
+  VERIFICATION
+  NOMINATION_RESULT
+  VOTE_REMINDER
+  RESULTS_PUBLISHED
+}
+
+enum NotificationStatus {
+  SENT
+  FAILED
+}
+
+model Department {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  code  String @unique
+  users User[]
+
+  @@map("departments")
+}
+
+model User {
+  id                  Int       @id @default(autoincrement())
+  universityEmail     String    @unique @map("university_email")
+  passwordHash        String    @map("password_hash")
+  fullName            String    @map("full_name")
+  departmentId        Int?      @map("department_id")
+  department          Department? @relation(fields: [departmentId], references: [id])
+  batchYear           Int?      @map("batch_year")
+  role                UserRole  @default(VOTER)
+  isVerified          Boolean   @default(false) @map("is_verified")
+  isLocked            Boolean   @default(false) @map("is_locked")
+  failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime? @map("locked_until")
+  tokenVersion        Int       @default(0) @map("token_version")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  emailVerifications  EmailVerification[]
+  electionsCreated    Election[]            @relation("ElectionCreatedBy")
+  nominations         CandidateNomination[] @relation("NomineeUser")
+  nominationsReviewed CandidateNomination[] @relation("ReviewedByUser")
+  voterEligibility    VoterEligibility[]
+  auditLogs           AuditLog[]
+  loginAttempts       LoginAttempt[]
+  notifications       Notification[]
+  stepUpCodes         StepUpAuthCode[]
+
+  @@map("users")
+}
+
+model EmailVerification {
+  id        Int                  @id @default(autoincrement())
+  userId    Int                  @map("user_id")
+  user      User                 @relation(fields: [userId], references: [id])
+  tokenHash String               @map("token_hash")
+  otpHash   String               @map("otp_hash")
+  purpose   VerificationPurpose  @default(REGISTRATION)
+  expiresAt DateTime             @map("expires_at")
+  usedAt    DateTime?            @map("used_at")
+  createdAt DateTime             @default(now()) @map("created_at")
+
+  @@map("email_verifications")
+  @@index([userId])
+}
+
+model Election {
+  id                  Int            @id @default(autoincrement())
+  title               String
+  description         String?
+  nominationStart     DateTime       @map("nomination_start")
+  nominationEnd       DateTime       @map("nomination_end")
+  votingStart         DateTime       @map("voting_start")
+  votingEnd           DateTime       @map("voting_end")
+  status              ElectionStatus @default(DRAFT)
+  eligibilityCriteria Json           @map("eligibility_criteria")
+  createdBy           Int            @map("created_by")
+  creator             User           @relation("ElectionCreatedBy", fields: [createdBy], references: [id])
+  createdAt           DateTime       @default(now()) @map("created_at")
+  updatedAt           DateTime       @updatedAt @map("updated_at")
+
+  positions           Position[]
+  nominations         CandidateNomination[]
+  voterEligibility    VoterEligibility[]
+  votes               Vote[]
+  results             Result[]
+
+  @@map("elections")
+}
+
+model Position {
+  id           Int      @id @default(autoincrement())
+  electionId   Int      @map("election_id")
+  election     Election @relation(fields: [electionId], references: [id])
+  title        String
+  displayOrder Int      @default(0) @map("display_order")
+  allowAbstain Boolean  @default(false) @map("allow_abstain")
+
+  nominations  CandidateNomination[]
+  votes        Vote[]
+  results      Result[]
+
+  @@map("positions")
+}
+
+model CandidateNomination {
+  id              Int              @id @default(autoincrement())
+  electionId      Int              @map("election_id")
+  election        Election         @relation(fields: [electionId], references: [id])
+  positionId      Int              @map("position_id")
+  position        Position         @relation(fields: [positionId], references: [id])
+  userId          Int              @map("user_id")
+  user            User             @relation("NomineeUser", fields: [userId], references: [id])
+  manifesto       String?
+  photoUrl        String?          @map("photo_url")
+  status          NominationStatus @default(PENDING)
+  rejectionReason String?          @map("rejection_reason")
+  reviewedBy       Int?            @map("reviewed_by")
+  reviewer         User?           @relation("ReviewedByUser", fields: [reviewedBy], references: [id])
+  reviewedAt       DateTime?       @map("reviewed_at")
+  createdAt        DateTime        @default(now()) @map("created_at")
+
+  votes            Vote[]
+  results          Result[]
+
+  @@map("candidate_nominations")
+  @@unique([electionId, positionId, userId])
+}
+
+model VoterEligibility {
+  id         Int       @id @default(autoincrement())
+  electionId Int       @map("election_id")
+  election   Election  @relation(fields: [electionId], references: [id])
+  userId     Int       @map("user_id")
+  user       User      @relation(fields: [userId], references: [id])
+  isEligible Boolean   @default(true) @map("is_eligible")
+  hasVoted   Boolean   @default(false) @map("has_voted")
+  votedAt    DateTime? @map("voted_at")
+
+  @@map("voter_eligibility")
+  @@unique([electionId, userId])
+}
+
+// Deliberately has NO relation/foreign key to User. This is the anonymity
+// boundary described in the security architecture: nothing in this table,
+// or any table referencing it, can be joined back to a voter's identity.
+model Vote {
+  id                    Int                  @id @default(autoincrement())
+  electionId            Int                  @map("election_id")
+  election              Election             @relation(fields: [electionId], references: [id])
+  positionId            Int                  @map("position_id")
+  position              Position             @relation(fields: [positionId], references: [id])
+  candidateNominationId Int?                 @map("candidate_nomination_id")
+  candidateNomination   CandidateNomination? @relation(fields: [candidateNominationId], references: [id])
+  voteToken             String               @unique @default(uuid()) @map("vote_token")
+  castAt                DateTime             @default(now()) @map("cast_at")
+
+  @@map("votes")
+}
+
+model Result {
+  id                    Int                  @id @default(autoincrement())
+  electionId            Int                  @map("election_id")
+  election              Election             @relation(fields: [electionId], references: [id])
+  positionId            Int                  @map("position_id")
+  position              Position             @relation(fields: [positionId], references: [id])
+  candidateNominationId Int?                 @map("candidate_nomination_id")
+  candidateNomination   CandidateNomination? @relation(fields: [candidateNominationId], references: [id])
+  voteCount             Int                  @map("vote_count")
+  tallyHash             String               @map("tally_hash")
+  computedAt            DateTime             @default(now()) @map("computed_at")
+  publishedAt           DateTime?            @map("published_at")
+
+  @@map("results")
+}
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  actorUserId Int?     @map("actor_user_id")
+  actor       User?    @relation(fields: [actorUserId], references: [id])
+  actionType  String   @map("action_type")
+  targetType  String?  @map("target_type")
+  targetId    Int?     @map("target_id")
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+  @@index([actionType])
+  @@index([createdAt])
+}
+
+model LoginAttempt {
+  id             Int      @id @default(autoincrement())
+  userId         Int?     @map("user_id")
+  user           User?    @relation(fields: [userId], references: [id])
+  emailAttempted String   @map("email_attempted")
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  success        Boolean
+  attemptedAt    DateTime @default(now()) @map("attempted_at")
+
+  @@map("login_attempts")
+  @@index([emailAttempted])
+}
+
+model Notification {
+  id          Int                @id @default(autoincrement())
+  userId      Int                @map("user_id")
+  user        User               @relation(fields: [userId], references: [id])
+  type        NotificationType
+  subject     String
+  bodyPreview String?            @map("body_preview")
+  status      NotificationStatus @default(SENT)
+  retryCount  Int                @default(0) @map("retry_count")
+  sentAt      DateTime?          @map("sent_at")
+  createdAt   DateTime           @default(now()) @map("created_at")
+
+  @@map("notifications")
+}
+
+model StepUpAuthCode {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  user      User      @relation(fields: [userId], references: [id])
+  otpHash   String    @map("otp_hash")
+  purpose   String
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@map("step_up_auth_codes")
+}

@@ -1,0 +1,11 @@
+{
+  "name": "voting-system-full",
+  "private": true,
+  "packageManager": "npm@9",
+  "workspaces": ["backend", "frontend"],
+  "scripts": {
+    "build": "npm --workspace frontend run build",
+    "dev:backend": "npm --workspace backend run dev",
+    "dev:frontend": "npm --workspace frontend run dev"
+  }
+}
